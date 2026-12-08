@@ -301,3 +301,14 @@ export function getAmazonState(db: Database): AmazonState {
 export function setAmazonState(db: Database, state: AmazonState): void {
   writeSingle(db, 'amazon_state', state);
 }
+
+export function assignedAsins(db: Database): Set<string> {
+  return new Set(
+    db
+      .query<{ asin: string }, []>(
+        'SELECT asin FROM books WHERE asin IS NOT NULL',
+      )
+      .all()
+      .map((row) => row.asin),
+  );
+}
