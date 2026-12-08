@@ -6,6 +6,7 @@ const COOKIE_DOMAIN = '.amazon.com.br';
 const SYNC_HOST = 'https://cde-ta-g7g.amazon.com';
 const LIST_PAGE = '/hz/mycd/digital-console/contentlist/pdocs/dateDsc/';
 const PAGE_SIZE = 25;
+const REQUEST_TIMEOUT_MS = 60_000;
 const BROWSER_USER_AGENT =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15';
 const DEVICE_USER_AGENT = 'reading-api/1.0';
@@ -80,6 +81,7 @@ export function createAmazon(
       'https://www.amazon.com/ap/exchangetoken/cookies',
       {
         method: 'POST',
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
         headers: {
           'Content-Type': 'application/x-www-form-urlencoded',
           'User-Agent': BROWSER_USER_AGENT,
@@ -117,6 +119,7 @@ export function createAmazon(
     const jar = cookies;
     const response = await fetchFn(`${SITE}${path}`, {
       ...init,
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       headers: {
         ...(init.headers as Record<string, string>),
         Cookie: [...jar].map(([name, value]) => `${name}=${value}`).join('; '),
@@ -143,6 +146,7 @@ export function createAmazon(
     }
 
     const documents: AmazonDocument[] = [];
+    const seen = new Set<string>();
     for (let startIndex = 0; ; startIndex += PAGE_SIZE) {
       const activityInput = {
         contentType: 'KindlePDoc',
@@ -178,6 +182,7 @@ export function createAmazon(
             acquiredTime: number;
             readStatus: string;
           }[];
+          numberOfItems?: number;
         };
       };
       const items = body.GetContentOwnershipData?.items;
@@ -186,7 +191,9 @@ export function createAmazon(
           `content list has no items: ${JSON.stringify(body).slice(0, 300)}`,
         );
       }
-      for (const item of items) {
+      const fresh = items.filter((item) => !seen.has(item.asin));
+      for (const item of fresh) {
+        seen.add(item.asin);
         documents.push({
           asin: item.asin,
           title: item.title,
@@ -194,7 +201,14 @@ export function createAmazon(
           readStatus: item.readStatus,
         });
       }
-      if (items.length < PAGE_SIZE) return documents;
+      const total = body.GetContentOwnershipData?.numberOfItems;
+      if (
+        items.length < PAGE_SIZE ||
+        fresh.length === 0 ||
+        (total !== undefined && documents.length >= total)
+      ) {
+        return documents;
+      }
     }
   }
 
@@ -202,6 +216,7 @@ export function createAmazon(
     const path = `/FionaCDEServiceEngine/sidecar?type=PDOC&key=${encodeURIComponent(asin)}`;
     const response = await fetchFn(`${SYNC_HOST}${path}`, {
       headers: adpHeaders(creds, 'GET', path),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
     await check(response, `sidecar ${asin}`);
     const body = (await response.json()) as {

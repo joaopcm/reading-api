@@ -62,6 +62,14 @@ async function uploadBook(deps: AppDeps, request: Request): Promise<Response> {
     );
   }
 
+  const privateField = form.get('private');
+  const privateValue =
+    typeof privateField === 'string' ? privateField.trim().toLowerCase() : '';
+  if (!['', 'true', 'false'].includes(privateValue)) {
+    return error(400, `private must be true or false, got "${privateField}"`);
+  }
+  const hidden = privateValue === 'true';
+
   const epub = new Uint8Array(await file.arrayBuffer());
   let facts: ReturnType<typeof readEpub>;
   try {
@@ -84,10 +92,17 @@ async function uploadBook(deps: AppDeps, request: Request): Promise<Response> {
   const documentTitle = withoutExtension(documentFileName(title, author));
 
   const existing = findUnfinishedByDocumentTitle(db, documentTitle);
-  if (existing) {
+  if (existing?.asin) {
     return error(
       409,
       `"${documentTitle}" is already book ${existing.id}, which isn't marked as read; two copies on Amazon couldn't be told apart`,
+    );
+  }
+  if (existing) {
+    deleteBook(db, existing.id);
+    rmSync(existing.filePath, { force: true });
+    console.log(
+      `[upload] replacing book ${existing.id}, which Amazon never listed`,
     );
   }
 
@@ -95,13 +110,14 @@ async function uploadBook(deps: AppDeps, request: Request): Promise<Response> {
     embedded: facts.cover,
     title,
     author,
+    online: !hidden,
   });
   const filePath = join(config.dataDir, 'books', `${randomUUID()}.epub`);
   await Bun.write(filePath, epub);
   const book = insertBook(db, {
     title,
     author,
-    private: field('private') === 'true',
+    private: hidden,
     documentTitle,
     bodyBytes: facts.bodyBytes,
     filePath,

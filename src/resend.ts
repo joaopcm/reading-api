@@ -1,5 +1,7 @@
 import type { Config } from './config';
 
+const SEND_TIMEOUT_MS = 300_000;
+
 export class ResendError extends Error {}
 
 export type Email = {
@@ -17,6 +19,7 @@ export async function sendEmail(
 ): Promise<void> {
   const response = await fetchFn('https://api.resend.com/emails', {
     method: 'POST',
+    signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
     headers: {
       Authorization: `Bearer ${config.resendApiKey}`,
       'Content-Type': 'application/json',

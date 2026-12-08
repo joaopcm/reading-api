@@ -118,3 +118,30 @@ describe('findCover', () => {
     expect(await findCover({ ...book, embedded: null }, fetchFn)).toBeNull();
   });
 });
+
+describe('findCover, offline and timeouts', () => {
+  it('never looks a book up when online is false', async () => {
+    const { fetchFn, calls } = stubFetch(() => json({ docs: [] }));
+    expect(
+      await findCover(
+        { title: 'Silo', author: 'Hugh Howey', embedded: null, online: false },
+        fetchFn,
+      ),
+    ).toBeNull();
+    expect(calls).toEqual([]);
+  });
+
+  it('looks up with a timeout', async () => {
+    const signals: (AbortSignal | null | undefined)[] = [];
+    const fetchFn = (async (_input: string, init: RequestInit = {}) => {
+      signals.push(init.signal);
+      return json({ docs: [] });
+    }) as unknown as typeof fetch;
+    await findCover(
+      { title: 'Silo', author: 'Hugh Howey', embedded: null },
+      fetchFn,
+    );
+    expect(signals.length).toBeGreaterThan(0);
+    for (const signal of signals) expect(signal).toBeInstanceOf(AbortSignal);
+  });
+});

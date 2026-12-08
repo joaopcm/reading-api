@@ -191,3 +191,50 @@ describe('createAmazon', () => {
     await expect(failure).rejects.not.toBeInstanceOf(AmazonAuthError);
   });
 });
+
+describe('createAmazon, paging and timeouts', () => {
+  const listing = (pages: unknown[]) => {
+    let page = 0;
+    return stubFetch((url) => {
+      const known = cookieExchange(url) ?? csrfPage(url);
+      if (known) return known;
+      if (url.pathname === '/hz/mycd/digital-console/ajax') {
+        return Response.json(pages[Math.min(page++, pages.length - 1)]);
+      }
+    });
+  };
+
+  it('stops at numberOfItems', async () => {
+    const full = Array.from({ length: 25 }, (_, n) => item(n));
+    const { fetchFn, calls } = listing([
+      { GetContentOwnershipData: { items: full, numberOfItems: 25 } },
+    ]);
+    expect(
+      await createAmazon(credentials, fetchFn).listDocuments(),
+    ).toHaveLength(25);
+    expect(
+      calls.filter((call) => call.url.pathname.endsWith('/ajax')),
+    ).toHaveLength(1);
+  });
+
+  it('stops when amazon repeats a page', async () => {
+    const full = Array.from({ length: 25 }, (_, n) => item(n));
+    const { fetchFn } = listing([{ GetContentOwnershipData: { items: full } }]);
+    expect(
+      await createAmazon(credentials, fetchFn).listDocuments(),
+    ).toHaveLength(25);
+  });
+
+  it('every amazon call has a timeout', async () => {
+    const { fetchFn, calls } = listing([
+      { GetContentOwnershipData: { items: [] } },
+    ]);
+    const amazon = createAmazon(credentials, fetchFn);
+    await amazon.listDocuments();
+    await amazon.readPosition('A').catch(() => {});
+    expect(calls.length).toBeGreaterThan(2);
+    for (const call of calls) {
+      expect(call.init.signal).toBeInstanceOf(AbortSignal);
+    }
+  });
+});

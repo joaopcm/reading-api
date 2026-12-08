@@ -3,6 +3,7 @@ import sharp from 'sharp';
 
 const COVER_WIDTH = 240;
 const SPINE_SAMPLE_WIDTH = 8;
+const LOOKUP_TIMEOUT_MS = 15_000;
 
 export type PreparedCover = {
   jpeg: Uint8Array;
@@ -14,6 +15,7 @@ type CoverInput = {
   embedded: Uint8Array | null;
   title: string;
   author: string;
+  online?: boolean;
 };
 
 function hex(value: number) {
@@ -47,7 +49,9 @@ export async function prepareCover(
 }
 
 async function download(url: string, fetchFn: typeof fetch) {
-  const response = await fetchFn(url);
+  const response = await fetchFn(url, {
+    signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS),
+  });
   if (!response.ok) return null;
   return new Uint8Array(await response.arrayBuffer());
 }
@@ -60,7 +64,9 @@ async function fromOpenLibrary(input: CoverInput, fetchFn: typeof fetch) {
     limit: '1',
     fields: 'cover_i',
   }).toString();
-  const response = await fetchFn(search.toString());
+  const response = await fetchFn(search.toString(), {
+    signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS),
+  });
   if (!response.ok) return null;
   const body = (await response.json()) as { docs?: { cover_i?: number }[] };
   const coverId = body.docs?.[0]?.cover_i;
@@ -77,7 +83,9 @@ async function fromGoogleBooks(input: CoverInput, fetchFn: typeof fetch) {
     q: `intitle:${input.title} inauthor:${input.author}`,
     maxResults: '1',
   }).toString();
-  const response = await fetchFn(search.toString());
+  const response = await fetchFn(search.toString(), {
+    signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS),
+  });
   if (!response.ok) return null;
   const body = (await response.json()) as {
     items?: { volumeInfo?: { imageLinks?: { thumbnail?: string } } }[];
@@ -95,6 +103,7 @@ export async function findCover(
     const cover = await prepareCover(input.embedded);
     if (cover) return cover;
   }
+  if (input.online === false) return null;
   for (const [name, lookup] of [
     ['Open Library', fromOpenLibrary],
     ['Google Books', fromGoogleBooks],

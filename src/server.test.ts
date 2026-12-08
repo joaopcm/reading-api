@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, it, spyOn } from 'bun:test';
 import { existsSync, mkdtempSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -36,6 +36,7 @@ function setup(
   };
   const db = openDb(':memory:');
   const sent: Book[] = [];
+  const coverLookups: { online?: boolean }[] = [];
   const app = createApp({
     db,
     config,
@@ -43,10 +44,13 @@ function setup(
       sent.push(book);
       await send(book, epub);
     },
-    findCover: async () => coverResult,
+    findCover: async (input) => {
+      coverLookups.push(input);
+      return coverResult;
+    },
     now: () => now,
   });
-  return { app, db, dataDir, sent };
+  return { app, db, dataDir, sent, coverLookups };
 }
 
 const request = (path: string, key?: string, init: RequestInit = {}) =>
@@ -217,14 +221,6 @@ describe('createApp', () => {
     expect(readdirSync(join(dataDir, 'books'))).toEqual([]);
   });
 
-  it('rejects a duplicate document title', async () => {
-    const { app } = setup();
-    const first = await json<Created>(await app(upload(siloEpub())));
-    const response = await app(upload(siloEpub()));
-    expect(response.status).toBe(409);
-    expect((await json<Failure>(response)).error).toContain(`book ${first.id}`);
-  });
-
   it('rolls back when resend fails', async () => {
     const { app, db, dataDir } = setup(async () => {
       throw new ResendError('422 invalid from');
@@ -286,5 +282,50 @@ describe('createApp', () => {
     expect(body.registered).toBe(false);
     expect(body.books).toBe(0);
     expect(body.amazon.status).toBe('ok');
+  });
+});
+
+describe('createApp, fixes', () => {
+  it('a re-upload replaces a send Amazon never listed', async () => {
+    spyOn(console, 'log').mockImplementation(() => {});
+    const { app, db, dataDir, sent } = setup();
+    await app(upload(siloEpub()));
+    const second = await app(upload(siloEpub()));
+    expect(second.status).toBe(201);
+    expect(sent).toHaveLength(2);
+    expect(db.query('SELECT id FROM books').all()).toEqual([
+      { id: (await json<Created>(second)).id },
+    ]);
+    expect(readdirSync(join(dataDir, 'books'))).toHaveLength(1);
+  });
+
+  it('still refuses a duplicate once Amazon has the first copy', async () => {
+    const { app, db } = setup();
+    const first = await json<Created>(await app(upload(siloEpub())));
+    db.query('UPDATE books SET asin = ? WHERE id = ?').run('A1', first.id);
+    expect((await app(upload(siloEpub()))).status).toBe(409);
+  });
+
+  it('reads private as true or false and refuses anything else', async () => {
+    const { app, db } = setup();
+    const created = await json<Created>(
+      await app(upload(siloEpub(), { private: 'TRUE' })),
+    );
+    expect(
+      db.query('SELECT private FROM books WHERE id = ?').get(created.id),
+    ).toEqual({ private: 1 });
+    const response = await app(
+      upload(new Blob([makeEpub({ title: 'Wool', spine: [page('x')] })]), {
+        private: 'yes',
+      }),
+    );
+    expect(response.status).toBe(400);
+    expect((await json<Failure>(response)).error).toContain('private');
+  });
+
+  it('private books never ask Open Library or Google', async () => {
+    const { app, coverLookups } = setup();
+    await app(upload(siloEpub(), { private: 'true' }));
+    expect(coverLookups[0]?.online).toBe(false);
   });
 });

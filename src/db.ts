@@ -32,6 +32,7 @@ export type AmazonState = {
   since: string;
   lastError: string | null;
   lastPollAt: string | null;
+  errorSince: string | null;
 };
 
 const SCHEMA = `
@@ -222,10 +223,19 @@ export function recordObservation(
   if (book.position === seen.position && book.readStatus === seen.readStatus) {
     return false;
   }
+  const moved = seen.position !== null && seen.position !== book.position;
+  const finishedChanged =
+    (seen.readStatus === 'READ') !== (book.readStatus === 'READ');
+  const read = moved || finishedChanged;
   db.query(
     'UPDATE books SET position = ?, read_status = ?, last_changed_at = ? WHERE id = ?',
-  ).run(seen.position, seen.readStatus, now.toISOString(), id);
-  return true;
+  ).run(
+    seen.position,
+    seen.readStatus,
+    read ? now.toISOString() : book.lastChangedAt,
+    id,
+  );
+  return read;
 }
 
 export function markUnmatchedLogged(db: Database, id: number, at: Date): void {
@@ -294,6 +304,7 @@ export function getAmazonState(db: Database): AmazonState {
       since: new Date(0).toISOString(),
       lastError: null,
       lastPollAt: null,
+      errorSince: null,
     }
   );
 }

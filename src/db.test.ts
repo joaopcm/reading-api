@@ -169,8 +169,22 @@ describe('db', () => {
       since: now.toISOString(),
       lastError: '401',
       lastPollAt: now.toISOString(),
+      errorSince: null,
     };
     setAmazonState(db, failing);
     expect(getAmazonState(db)).toEqual(failing);
+  });
+});
+
+describe('recordObservation and last read', () => {
+  it('stores a new read status without counting it as reading', () => {
+    const db = openDb(':memory:');
+    const { id } = insertBook(db, newBook());
+    markSent(db, id, daysAgo(1));
+    expect(
+      recordObservation(db, id, { position: null, readStatus: 'UNKNOWN' }, now),
+    ).toBe(false);
+    expect(currentBook(db)).toBeNull();
+    expect(booksToPoll(db, now)[0]?.readStatus).toBe('UNKNOWN');
   });
 });

@@ -65,3 +65,19 @@ describe('sendEmail', () => {
     await expect(sending).rejects.toThrow('422 invalid from address');
   });
 });
+
+describe('sendEmail timeout', () => {
+  it('sends with a timeout', async () => {
+    let signal: AbortSignal | null | undefined;
+    const fetchFn = (async (_url: string, init: RequestInit) => {
+      signal = init.signal;
+      return Response.json({ id: 'email_1' });
+    }) as unknown as typeof fetch;
+    await sendEmail(
+      config,
+      { to: 'x@kindle.com', subject: 's', text: 't' },
+      fetchFn,
+    );
+    expect(signal).toBeInstanceOf(AbortSignal);
+  });
+});
