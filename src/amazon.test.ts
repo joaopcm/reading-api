@@ -161,6 +161,15 @@ describe('createAmazon', () => {
     );
   });
 
+  it('has no position for a document never opened', async () => {
+    const { fetchFn } = stubFetch(
+      () => new Response('<ResourceNotAvailableException/>', { status: 404 }),
+    );
+    expect(
+      await createAmazon(credentials, fetchFn).readPosition('UNOPENED'),
+    ).toBeNull();
+  });
+
   it('throws AmazonAuthError on 401 or 403', async () => {
     for (const status of [401, 403]) {
       const exchange = stubFetch(() => new Response('no', { status }));

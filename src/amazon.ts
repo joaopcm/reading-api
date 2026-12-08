@@ -218,6 +218,7 @@ export function createAmazon(
       headers: adpHeaders(creds, 'GET', path),
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
+    if (response.status === 404) return null;
     await check(response, `sidecar ${asin}`);
     const body = (await response.json()) as {
       payload?: { records?: { type: string; location?: string }[] };
