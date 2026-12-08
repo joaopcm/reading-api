@@ -27,9 +27,9 @@ the design doc lives in the site's repo, which is private.
 ## running it on Coolify
 
 1. new resource from this repo, Dockerfile build
-2. persistent volume at `/data`
+2. persistent volume at `/data`. skip it and the first redeploy starts from an empty database: the Dockerfile's `VOLUME` gives every container a fresh anonymous volume, so the device registration and the books stay behind with the old one
 3. the env vars above
-4. no public domain. it's private until the tunnel exists
+4. domain `http://reading-api.jopcmelo.dev`, served by the homelab's Cloudflare tunnel to `http://localhost:80` with that Host header. it stays `http://` because Cloudflare already does HTTPS, and an HTTPS redirect here would loop through the tunnel
 
 then register the device once, from the container's terminal:
 
