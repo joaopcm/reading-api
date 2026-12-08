@@ -56,7 +56,7 @@ export function adpHeaders(
 async function check(
   response: Response,
   what: string,
-  rejectsLogin = (status: number) => status === 401 || status === 403,
+  rejectsLogin = (status: number): boolean => status === 401 || status === 403,
 ): Promise<Response> {
   if (response.ok) return response;
   const detail = (await response.text()).slice(0, 300);

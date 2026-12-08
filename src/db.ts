@@ -312,3 +312,9 @@ export function assignedAsins(db: Database): Set<string> {
       .map((row) => row.asin),
   );
 }
+
+export function countBooks(db: Database): number {
+  return (
+    db.query<{ n: number }, []>('SELECT COUNT(*) AS n FROM books').get()?.n ?? 0
+  );
+}
