@@ -70,7 +70,12 @@ export async function registerDevice(
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      requested_token_type: ['bearer', 'mac_dms', 'website_cookies'],
+      requested_token_type: [
+        'bearer',
+        'mac_dms',
+        'website_cookies',
+        'store_authentication_cookie',
+      ],
       cookies: { website_cookies: [], domain: '.amazon.com' },
       registration_data: {
         domain: 'Device',
