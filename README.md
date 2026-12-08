@@ -6,7 +6,7 @@ I upload an EPUB, the service emails it to my Kindle through Resend, and every 1
 
 Amazon never says how long a book is, so the percentage comes from the EPUB: `position / (0.968 × body HTML bytes)`. the 0.968 is one measurement on *Silo*: Amazon said 38,513 where the EPUB had 39,780 bytes of body HTML. once a book is marked as read on the Kindle, it's 100%.
 
-design: [`docs/superpowers/specs/2026-12-08-kindle-reading-api-design.md`](https://github.com/joaopcm/terminal-portfolio/blob/main/docs/superpowers/specs/2026-12-08-kindle-reading-api-design.md) in the site's repo.
+the design doc lives in the site's repo, which is private.
 
 ## env
 
