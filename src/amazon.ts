@@ -53,11 +53,15 @@ export function adpHeaders(
   };
 }
 
-async function check(response: Response, what: string): Promise<Response> {
+async function check(
+  response: Response,
+  what: string,
+  rejectsLogin = (status: number) => status === 401 || status === 403,
+): Promise<Response> {
   if (response.ok) return response;
   const detail = (await response.text()).slice(0, 300);
   const message = `${what}: HTTP ${response.status} ${detail}`;
-  if (response.status === 401 || response.status === 403) {
+  if (rejectsLogin(response.status)) {
     throw new AmazonAuthError(message);
   }
   throw new Error(message);
@@ -89,7 +93,11 @@ export function createAmazon(
         }).toString(),
       },
     );
-    await check(response, 'cookie exchange');
+    await check(
+      response,
+      'cookie exchange',
+      (status) => status >= 400 && status < 500,
+    );
     const body = (await response.json()) as {
       response?: { tokens?: { cookies?: Record<string, CookieToken[]> } };
     };

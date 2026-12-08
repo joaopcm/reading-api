@@ -175,6 +175,15 @@ describe('createAmazon', () => {
     }
   });
 
+  it('treats any 4xx from the cookie exchange as a rejected login', async () => {
+    const { fetchFn } = stubFetch(
+      () => new Response('InvalidToken', { status: 400 }),
+    );
+    await expect(
+      createAmazon(credentials, fetchFn).listDocuments(),
+    ).rejects.toBeInstanceOf(AmazonAuthError);
+  });
+
   it('throws Error with the status on a 500', async () => {
     const { fetchFn } = stubFetch(() => new Response('boom', { status: 500 }));
     const failure = createAmazon(credentials, fetchFn).readPosition('A');
